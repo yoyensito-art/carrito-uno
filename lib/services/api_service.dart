@@ -13,9 +13,9 @@ class ApiService {
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/login.php'),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: {'email': email, 'password': password},
       );
-
       return json.decode(res.body);
     } catch (e) {
       return {
@@ -35,6 +35,7 @@ class ApiService {
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/register.php'),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: {
           'nombre': nombre,
           'apellido': apellido,
@@ -42,7 +43,6 @@ class ApiService {
           'password': password,
         },
       );
-
       return json.decode(res.body);
     } catch (e) {
       return {
@@ -56,14 +56,8 @@ class ApiService {
   static Future<List<Product>> getProducts() async {
     try {
       final res = await http.get(Uri.parse('$baseUrl/get_products.php'));
-
-      print('statusCode: ${res.statusCode}');
-      print('body: ${res.body}');
-
       if (res.statusCode == 200) {
-        final List jsonData = json.decode(
-          res.body,
-        ); // PHP devuelve array directo
+        final List jsonData = json.decode(res.body);
         return jsonData.map((json) => Product.fromJson(json)).toList();
       } else {
         throw Exception(
@@ -75,25 +69,37 @@ class ApiService {
     }
   }
 
-  // OBTENER UN PRODUCTO ESPECÍFICO
-  static Future<Product> getProduct(int id) async {
+  // ACTUALIZAR STOCK DE UN PRODUCTO
+  static Future<bool> actualizarStock(int productId, int stock) async {
     try {
-      final res = await http.get(Uri.parse('$baseUrl/get_product.php?id=$id'));
+      final res = await http.post(
+        Uri.parse('$baseUrl/update_stock.php'),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: {'id': productId.toString(), 'stock': stock.toString()},
+      );
 
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        if (data['success']) {
-          return Product.fromJson(data['product']);
-        } else {
-          throw Exception(data['message']);
-        }
-      } else {
-        throw Exception(
-          'Error al cargar el producto, statusCode: ${res.statusCode}',
+      final data = json.decode(res.body);
+      return data['success'] ?? false;
+    } catch (e) {
+      print('Error actualizarStock: $e');
+      return false;
+    }
+  }
+
+  // ACTUALIZAR STOCK DE VARIOS PRODUCTOS
+  static Future<void> disminuirStock(List<dynamic> items) async {
+    for (var item in items) {
+      try {
+        bool ok = await actualizarStock(item.product.id, item.cantidad);
+        if (!ok)
+          print(
+            'No se pudo actualizar stock del producto ${item.product.nombre}',
+          );
+      } catch (e) {
+        print(
+          'Error al actualizar stock del producto ${item.product.nombre}: $e',
         );
       }
-    } catch (e) {
-      throw Exception('Error de comunicación con el servidor: $e');
     }
   }
 }

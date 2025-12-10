@@ -3,9 +3,9 @@ class Product {
   final String nombre;
   final String descripcion;
   final double precio;
-  final int stock;
+  int stock; // mutable ahora
   final int subcategoriaId;
-  final String? rutaImagen; // puede ser null
+  final String? rutaImagen;
   final String createdAt;
 
   Product({
@@ -13,9 +13,9 @@ class Product {
     required this.nombre,
     required this.descripcion,
     required this.precio,
-    required this.stock,
+    required this.stock, // mutable
     required this.subcategoriaId,
-    this.rutaImagen, // opcional
+    this.rutaImagen,
     required this.createdAt,
   });
 
@@ -27,7 +27,7 @@ class Product {
       precio: double.parse(json['precio'].toString()),
       stock: int.parse(json['stock'].toString()),
       subcategoriaId: int.parse(json['subcategoria_id'].toString()),
-      rutaImagen: json['ruta_imagen'], // puede ser null
+      rutaImagen: json['ruta_imagen'],
       createdAt: json['created_at'],
     );
   }

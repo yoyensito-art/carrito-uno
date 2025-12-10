@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/api_service.dart';
-import '../models/product.dart';
-import 'login_screen.dart';
 import 'package:intl/intl.dart';
+import '../models/product.dart';
+import '../services/api_service.dart';
+import '../providers/carrito_provider.dart';
+import 'carrito_screen.dart';
+import 'login_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final Map user;
@@ -19,43 +22,29 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<Product>> _productsFuture;
   List<Product> _allProducts = [];
   List<Product> _filteredProducts = [];
-
   final TextEditingController _searchCtrl = TextEditingController();
 
-  // Tamaños de texto
-  final double nameFontSize = 15;
-  final double descFontSize = 9;
-  final double priceFontSize = 15;
-
-  // Vista: grid o lista
   bool isGridView = true;
-
-  // Orden actual
   String _sortOrder = "none";
 
-  // Fecha y hora
   late String _dateMessage;
 
   @override
   void initState() {
     super.initState();
     _productsFuture = ApiService.getProducts();
-
-    final now = DateTime.now();
-    _dateMessage = "Ingreso: ${DateFormat('dd/MM/yyyy – hh:mm a').format(now)}";
-
+    _dateMessage =
+        "Ingreso: ${DateFormat('dd/MM/yyyy – hh:mm a').format(DateTime.now())}";
     _searchCtrl.addListener(_applyFilters);
   }
 
   void _applyFilters() {
     String query = _searchCtrl.text.toLowerCase();
-
     setState(() {
       _filteredProducts = _allProducts.where((p) {
         return p.nombre.toLowerCase().contains(query) ||
             p.descripcion.toLowerCase().contains(query);
       }).toList();
-
       _applySorting();
     });
   }
@@ -81,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final carrito = Provider.of<CarritoProvider>(context);
     final bg = Theme.of(context).brightness == Brightness.dark
         ? Colors.black
         : Color(0xffF5F5F5);
@@ -106,35 +96,53 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.logout, color: textColor),
             onPressed: () => _logout(context),
           ),
+          IconButton(
+            icon: Stack(
+              children: [
+                Icon(Icons.shopping_cart, color: textColor),
+                if (carrito.items.isNotEmpty)
+                  Positioned(
+                    right: 0,
+                    child: CircleAvatar(
+                      radius: 8,
+                      backgroundColor: Colors.red,
+                      child: Text(
+                        carrito.items.length.toString(),
+                        style: TextStyle(fontSize: 12, color: Colors.white),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => CarritoScreen()),
+              );
+            },
+          ),
         ],
       ),
-
       body: FutureBuilder<List<Product>>(
         future: _productsFuture,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting)
             return Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError) {
+          if (snapshot.hasError)
             return Center(
               child: Text(
                 "Error al cargar productos",
                 style: TextStyle(color: textColor),
               ),
             );
-          }
-
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          if (!snapshot.hasData || snapshot.data!.isEmpty)
             return Center(
               child: Text(
                 "No hay productos disponibles",
                 style: TextStyle(color: textColor),
               ),
             );
-          }
 
-          // Guardamos y filtramos la primera vez
           if (_allProducts.isEmpty) {
             _allProducts = snapshot.data!;
             _filteredProducts = List.from(_allProducts);
@@ -142,7 +150,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
           return Column(
             children: [
-              // Mensaje de bienvenida con fecha y hora 🕒
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: Text(
@@ -150,8 +157,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(color: textColor, fontSize: 14),
                 ),
               ),
-
-              // BUSCADOR 🔍
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: TextField(
@@ -165,10 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-
               SizedBox(height: 10),
-
-              // FILTROS: Ordenamiento + Vista
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
@@ -189,7 +191,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       });
                     },
                   ),
-
                   IconButton(
                     icon: Icon(
                       isGridView ? Icons.view_list : Icons.grid_view,
@@ -203,11 +204,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-
               Expanded(
                 child: isGridView
-                    ? _buildGridView(textColor)
-                    : _buildListView(textColor),
+                    ? _buildGridView(textColor, carrito)
+                    : _buildListView(textColor, carrito),
               ),
             ],
           );
@@ -216,50 +216,42 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // -------------------------------
-  // VISTA EN GRILLA
-  // -------------------------------
-  Widget _buildGridView(Color textColor) {
+  // --------- GRID VIEW ---------
+  Widget _buildGridView(Color textColor, CarritoProvider carrito) {
     return GridView.builder(
       padding: EdgeInsets.all(12),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.72,
+        childAspectRatio: 0.68, // mejor proporción para imagen+texto+botón
       ),
       itemCount: _filteredProducts.length,
-      itemBuilder: (_, index) {
-        return _buildCard(_filteredProducts[index], textColor);
-      },
+      itemBuilder: (_, index) =>
+          _buildCard(_filteredProducts[index], textColor, carrito),
     );
   }
 
-  // -------------------------------
-  // VISTA EN LISTA
-  // -------------------------------
-  Widget _buildListView(Color textColor) {
+  // --------- LIST VIEW ---------
+  Widget _buildListView(Color textColor, CarritoProvider carrito) {
     return ListView.builder(
       padding: EdgeInsets.all(12),
       itemCount: _filteredProducts.length,
       itemBuilder: (_, index) {
         final p = _filteredProducts[index];
-
         return Card(
           child: ListTile(
             leading: Image.network(
               'http://10.0.2.2/ProjectMarket/img/${p.rutaImagen}',
               width: 60,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
             ),
             title: Text(p.nombre),
             subtitle: Text(p.descripcion),
-            trailing: Text(
-              "S/. ${p.precio.toStringAsFixed(2)}",
-              style: TextStyle(
-                color: Colors.green[700],
-                fontWeight: FontWeight.bold,
-              ),
+            trailing: IconButton(
+              icon: Icon(Icons.add_shopping_cart, color: Colors.green),
+              onPressed: p.stock > 0 ? () => carrito.agregarAlCarrito(p) : null,
+              tooltip: 'Agregar al carrito',
             ),
           ),
         );
@@ -267,54 +259,84 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // -------------------------------
-  // CARD PARA GRILLA
-  // -------------------------------
-  Widget _buildCard(Product product, Color textColor) {
+  // --------- CARD PROFESIONAL ESTILO CATÁLOGO ---------
+  Widget _buildCard(Product product, Color textColor, CarritoProvider carrito) {
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Imagen 60%
           Expanded(
             flex: 6,
-            child: Image.network(
-              'http://10.0.2.2/ProjectMarket/img/${product.rutaImagen}',
-              fit: BoxFit.cover,
-              width: double.infinity,
+            child: ClipRRect(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+              child: Image.network(
+                'http://10.0.2.2/ProjectMarket/img/${product.rutaImagen}',
+                fit: BoxFit.contain,
+                width: double.infinity,
+              ),
             ),
           ),
+          // Texto 25%
           Expanded(
             flex: 3,
-            child: Column(
-              children: [
-                SizedBox(height: 4),
-                Text(
-                  product.nombre,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: nameFontSize,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: Text(
+                      product.nombre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
                   ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  product.descripcion,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: descFontSize),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  "S/. ${product.precio.toStringAsFixed(2)}",
-                  style: TextStyle(
-                    fontSize: priceFontSize,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green[700],
+                  Flexible(
+                    child: Text(
+                      product.descripcion,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                    ),
                   ),
+                  Flexible(
+                    child: Text(
+                      "S/. ${product.precio.toStringAsFixed(2)}",
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green[700],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Botón al fondo 15%
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SizedBox(
+              height: 32,
+              child: ElevatedButton.icon(
+                icon: Icon(Icons.add_shopping_cart, size: 18),
+                label: Text('Agregar', style: TextStyle(fontSize: 12)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  padding: EdgeInsets.symmetric(horizontal: 4),
                 ),
-              ],
+                onPressed: product.stock > 0
+                    ? () => carrito.agregarAlCarrito(product)
+                    : null,
+              ),
             ),
           ),
         ],
